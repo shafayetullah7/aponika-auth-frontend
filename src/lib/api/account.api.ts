@@ -19,7 +19,6 @@ export const accountApi = {
     return fetcher<void>("/account/change-password", {
       method: "POST",
       redirectOnUnauthorized: false,
-      strict: false,
       body: JSON.stringify(data),
     });
   },
