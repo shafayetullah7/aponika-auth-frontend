@@ -29,7 +29,6 @@ export default function AccountPage() {
 
   const [profileMessage, setProfileMessage] = createSignal<string | null>(null);
   const [profileError, setProfileError] = createSignal<string | null>(null);
-  const [passwordMessage, setPasswordMessage] = createSignal<string | null>(null);
   const [passwordError, setPasswordError] = createSignal<string | null>(null);
   const [consents, setConsents] = createSignal<OidcRememberedConsent[]>([]);
   const [consentsError, setConsentsError] = createSignal<string | null>(null);
@@ -119,13 +118,6 @@ export default function AccountPage() {
   });
 
   createEffect(() => {
-    if (changePasswordSubmission.result?.success) {
-      setPasswordMessage(t("account.passwordChanged"));
-      setPasswordError(null);
-    }
-  });
-
-  createEffect(() => {
     if (!changePasswordSubmission.error) return;
     const error = changePasswordSubmission.error as ApiError | Error;
     if (error instanceof ApiError) {
@@ -147,7 +139,6 @@ export default function AccountPage() {
   };
 
   const handlePasswordSubmit = (values: ChangePasswordFormData) => {
-    setPasswordMessage(null);
     setPasswordError(null);
     changePassword(values);
   };
@@ -213,12 +204,6 @@ export default function AccountPage() {
 
         <section class="mt-6 space-y-4 rounded-xl border border-forest-200 bg-white p-4">
           <h2 class="text-sm font-semibold text-forest-900">{t("account.passwordSection")}</h2>
-
-          <Show when={passwordMessage()}>
-            <div class="rounded-lg border border-forest-200 bg-forest-50 px-3 py-2 text-sm text-forest-800">
-              {passwordMessage()}
-            </div>
-          </Show>
 
           <Show when={passwordError()}>
             <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
