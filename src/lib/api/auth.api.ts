@@ -42,12 +42,13 @@ export const authApi = {
   },
 
   checkAuth(): Promise<User> {
-    return fetcher<User>("/auth/check");
+    return fetcher<User>("/auth/check", { redirectOnUnauthorized: false });
   },
 
   logout(): Promise<void> {
     return fetcher<void>("/auth/logout", {
       method: "POST",
+      redirectOnUnauthorized: false,
     });
   },
 };

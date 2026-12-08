@@ -1,9 +1,11 @@
 import { config } from "~/lib/config";
 import { ApiError } from "./types";
+import { createRefreshCoordinator, classifyRefresh } from "./refresh-coordinator";
 
 export interface FetchOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined>;
   strict?: boolean;
+  redirectOnUnauthorized?: boolean;
   unwrapData?: boolean;
 }
 
@@ -71,10 +73,7 @@ export const buildURL = (
   return url.toString();
 };
 
-let isRefreshing = false;
-let refreshPromise: Promise<Response> | null = null;
-let refreshAttempts = 0;
-const MAX_REFRESH_ATTEMPTS = 1;
+const refreshCoordinator = createRefreshCoordinator<Response>();
 
 const AUTH_ROUTES = [
   "/auth/login",
@@ -185,6 +184,7 @@ export async function fetcher<T>(
   const {
     params,
     strict = true,
+    redirectOnUnauthorized = true,
     unwrapData = true,
     signal,
     ...fetchOptions
@@ -234,59 +234,55 @@ export async function fetcher<T>(
     let response = await makeRequest(fetchOptions, headers);
 
     if (response.status === 401 && strict && !isAuthRoute(endpoint)) {
-      if (!isRefreshing && refreshAttempts < MAX_REFRESH_ATTEMPTS) {
-        isRefreshing = true;
-        refreshAttempts++;
+      const refreshHeaders = new Headers();
+      const cookieHeader = headers.get("cookie");
+      if (cookieHeader) refreshHeaders.set("cookie", cookieHeader);
+      const xsrf = getUniversalCookie(USER_XSRF_COOKIE, refreshHeaders);
+      if (xsrf) refreshHeaders.set("X-XSRF-TOKEN", xsrf);
 
-        const refreshHeaders = new Headers();
-        const cookieHeader = headers.get("cookie");
-        if (cookieHeader) {
-          refreshHeaders.set("cookie", cookieHeader);
-        }
-
-        refreshPromise = fetch(`${config.api.baseUrl}/auth/refresh`, {
-          method: "POST",
-          credentials: "include",
-          headers: refreshHeaders,
-        }).finally(() => {
-          isRefreshing = false;
-          refreshPromise = null;
-        });
+      let refreshed: Response;
+      try {
+        refreshed = await refreshCoordinator.run(
+          import.meta.env.SSR,
+          event?.request,
+          cookieHeader ?? "",
+          () => fetch(buildURL(config.api.baseUrl, "/auth/refresh"), {
+            method: "POST",
+            credentials: "include",
+            headers: refreshHeaders,
+            cache: "no-store",
+            signal: AbortSignal.timeout(getRequestTimeout()),
+          }),
+        );
+      } catch {
+        throw new ApiError("Session verification temporarily unavailable", 503);
       }
 
-      if (refreshPromise) {
-        const refreshResponse = await refreshPromise;
+      const outcome = classifyRefresh(refreshed.status);
+      if (outcome === "unavailable") {
+        throw new ApiError("Session verification temporarily unavailable", 503);
+      }
 
-        if (refreshResponse?.ok) {
-          refreshAttempts = 0;
-          await appendSetCookiesToSsrResponse(event, refreshResponse);
-
-          const retryHeaders = new Headers(headers);
-          const refreshedCookies = getSetCookiesFromResponse(refreshResponse);
-          if (refreshedCookies.length > 0) {
-            retryHeaders.set(
-              "cookie",
-              mergeCookieHeader(headers.get("cookie"), refreshedCookies),
-            );
-          }
-
-          const newXsrfToken = getUniversalCookie(USER_XSRF_COOKIE, retryHeaders);
-          if (newXsrfToken && stateChangingMethods.includes(method)) {
-            retryHeaders.set("X-XSRF-TOKEN", newXsrfToken);
-          }
-
-          response = await makeRequest(fetchOptions, retryHeaders);
-        } else {
-          refreshAttempts = 0;
-          if (import.meta.env.SSR) {
-            const { redirect } = await import("@solidjs/router");
-            throw redirect("/login");
-          }
-          if (typeof window !== "undefined") {
-            window.location.href = "/login";
-            return {} as T;
-          }
+      if (outcome === "retry") {
+        await appendSetCookiesToSsrResponse(event, refreshed);
+        const retryHeaders = new Headers(headers);
+        const refreshedCookies = getSetCookiesFromResponse(refreshed);
+        if (import.meta.env.SSR && refreshedCookies.length > 0) {
+          retryHeaders.set("cookie", mergeCookieHeader(cookieHeader, refreshedCookies));
         }
+        const newXsrf = getUniversalCookie(USER_XSRF_COOKIE, retryHeaders);
+        if (newXsrf && stateChangingMethods.includes(method)) {
+          retryHeaders.set("X-XSRF-TOKEN", newXsrf);
+        }
+        response = await makeRequest(fetchOptions, retryHeaders);
+      }
+
+      if (response.status === 401 && redirectOnUnauthorized) {
+        if (import.meta.env.SSR) {
+          const { redirect } = await import("@solidjs/router");
+          throw redirect("/login");
+        }
+        if (typeof window !== "undefined") window.location.href = "/login";
       }
     }
 
