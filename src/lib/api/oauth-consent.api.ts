@@ -26,7 +26,7 @@ export const oauthConsentApi = {
   getInteraction(uid: string): Promise<OidcConsentPromptDetails> {
     return fetcher<OidcConsentPromptDetails>(
       `/oauth/consent/interactions/${encodeURIComponent(uid)}`,
-      { strict: false },
+      { redirectOnUnauthorized: false },
     );
   },
 
@@ -39,7 +39,7 @@ export const oauthConsentApi = {
       {
         method: "POST",
         body: JSON.stringify(body),
-        strict: false,
+        redirectOnUnauthorized: false,
       },
     );
   },
@@ -49,19 +49,19 @@ export const oauthConsentApi = {
       `/oauth/consent/interactions/${encodeURIComponent(uid)}/deny`,
       {
         method: "POST",
-        strict: false,
+        redirectOnUnauthorized: false,
       },
     );
   },
 
   list(): Promise<OidcRememberedConsent[]> {
-    return fetcher<OidcRememberedConsent[]>("/oauth/consent", { strict: false });
+    return fetcher<OidcRememberedConsent[]>("/oauth/consent", { redirectOnUnauthorized: false });
   },
 
   revoke(clientId: string): Promise<{ clientId: string }> {
     return fetcher<{ clientId: string }>(
       `/oauth/consent/clients/${encodeURIComponent(clientId)}`,
-      { method: "DELETE", strict: false },
+      { method: "DELETE", redirectOnUnauthorized: false },
     );
   },
 };

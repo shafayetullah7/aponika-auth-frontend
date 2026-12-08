@@ -4,7 +4,7 @@ import type { ChangePasswordDto, UpdateProfileDto, User } from "./types";
 export const accountApi = {
   getMe(): Promise<User> {
     return fetcher<User>("/account/me", {
-      strict: false,
+      redirectOnUnauthorized: false,
     });
   },
 
