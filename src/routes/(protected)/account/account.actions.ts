@@ -1,4 +1,4 @@
-import { action } from "@solidjs/router";
+import { action, redirect } from "@solidjs/router";
 import { accountApi } from "~/lib/api/account.api";
 import type {
   ChangePasswordFormData,
@@ -18,7 +18,7 @@ export const changePasswordAction = action(
       currentPassword: data.currentPassword,
       newPassword: data.newPassword,
     });
-    return { success: true as const };
+    throw redirect("/login", { revalidate: "user-session" });
   },
   "account-change-password",
 );

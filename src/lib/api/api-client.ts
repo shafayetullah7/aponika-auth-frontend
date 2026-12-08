@@ -246,7 +246,7 @@ export async function fetcher<T>(
           import.meta.env.SSR,
           event?.request,
           cookieHeader ?? "",
-          () => fetch(buildURL(config.api.baseUrl, "/auth/refresh"), {
+          () => fetch(buildURL("/auth/refresh"), {
             method: "POST",
             credentials: "include",
             headers: refreshHeaders,

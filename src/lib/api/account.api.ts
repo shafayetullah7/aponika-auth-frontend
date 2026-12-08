@@ -18,6 +18,8 @@ export const accountApi = {
   changePassword(data: ChangePasswordDto): Promise<void> {
     return fetcher<void>("/account/change-password", {
       method: "POST",
+      redirectOnUnauthorized: false,
+      strict: false,
       body: JSON.stringify(data),
     });
   },
